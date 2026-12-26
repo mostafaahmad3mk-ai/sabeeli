@@ -1,0 +1,68 @@
+name: sabeeli
+description: Sabeeli is a personal daily organizer for prayer times, adhkar, tasbih, study plans, exams, notes, alarms and a focus lock.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+
+  # التخزين
+  shared_preferences: ^2.3.0
+  path_provider: ^2.1.0
+  file_picker: ^8.1.0
+
+  # المنبهات والإشعارات
+  flutter_local_notifications: ^17.2.0
+  timezone: ^0.9.4
+  flutter_timezone: ^2.1.0
+  android_alarm_manager_plus: ^4.0.0
+  audioplayers: ^6.1.0
+  vibration: ^2.0.0
+
+  # الصلاة والتاريخ
+  adhan: ^2.0.0
+  hijri: ^3.0.0
+  geolocator: ^12.0.0
+  geocoding: ^3.0.0
+
+  # الأذونات والنظام
+  permission_handler: ^11.3.0
+  wakelock_plus: ^1.2.0
+  url_launcher: ^6.3.0
+  device_info_plus: ^10.1.0
+  battery_plus: ^6.0.0
+  connectivity_plus: ^6.0.0
+
+  # الأمان والتشفير
+  encrypt: ^5.0.3
+  crypto: ^3.0.3
+  local_auth: ^2.3.0
+  flutter_secure_storage: ^9.2.0
+
+  # الشبكة والحسابات
+  http: ^1.2.0
+  google_sign_in: ^6.2.0
+
+  # الواجهة
+  flutter_markdown: ^0.7.0
+  google_fonts: ^6.2.0
+  fl_chart: ^0.69.0
+  table_calendar: ^3.1.0
+  share_plus: ^10.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.0
+
+flutter:
+  uses-material-design: true
