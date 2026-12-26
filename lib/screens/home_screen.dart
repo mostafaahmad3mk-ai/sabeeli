@@ -4,177 +4,176 @@ import '../core/app_strings.dart';
 import '../core/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
-  final void Function(Locale locale) onLocaleChanged;
-
   const HomeScreen({super.key, required this.onLocaleChanged});
+
+  final ValueChanged<Locale> onLocaleChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0;
+class PrayerItem {
+  PrayerItem({
+    required this.key,
+    required this.start,
+    required this.end,
+    this.done = false,
+    this.alarmOn = true,
+  });
 
-  final List<_PrayerItem> _prayers = [
-    _PrayerItem('fajr', '5:00', '5:20'),
-    _PrayerItem('dhuhr', '12:30', '12:50'),
-    _PrayerItem('asr', '3:45', '4:05'),
-    _PrayerItem('maghrib', '6:15', '6:35'),
-    _PrayerItem('isha', '7:45', '8:05'),
-  ];
-
-  Locale get _locale => Localizations.localeOf(context);
-
-  String _t(String key) => AppStrings.get(_locale, key);
-
-  int get _doneCount => _prayers.where((p) => p.done).length;
-
-  void _toggleLanguage() {
-    final next = AppStrings.isArabic(_locale)
-        ? const Locale('en')
-        : const Locale('ar');
-    widget.onLocaleChanged(next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_t('app_name')),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.language),
-            tooltip: _t('language'),
-            onPressed: _toggleLanguage,
-          ),
-        ],
-      ),
-      body: _buildBody(),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {},
-        icon: const Icon(Icons.add),
-        label: Text(_t('add_task')),
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (i) => setState(() => _currentIndex = i),
-        items: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.mosque),
-            label: _t('prayers'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.menu_book),
-            label: _t('adhkar'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.school),
-            label: _t('study'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.edit_note),
-            label: _t('notes'),
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.settings),
-            label: _t('settings'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_currentIndex != 0) {
-      return Center(
-        child: Text(
-          _t('app_name'),
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 100, top: 8),
-      children: [
-        _buildHeader(),
-        for (final p in _prayers) _buildPrayerCard(p),
-      ],
-    );
-  }
-
-  Widget _buildHeader() {
-    final progress = _prayers.isEmpty ? 0.0 : _doneCount / _prayers.length;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const CircleAvatar(
-                  backgroundColor: AppColors.purple,
-                  child: Icon(Icons.mosque, color: AppColors.white),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _t('prayers'),
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Text(
-                  '$_doneCount / ${_prayers.length}',
-                  style: const TextStyle(color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                backgroundColor: AppColors.border,
-                color: AppColors.green,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPrayerCard(_PrayerItem p) {
-    return Card(
-      child: CheckboxListTile(
-        value: p.done,
-        onChanged: (v) => setState(() => p.done = v ?? false),
-        title: Text(
-          _t(p.key),
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          '${p.start} ← ${p.end}',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-        secondary: const Icon(Icons.alarm, color: AppColors.green),
-        controlAffinity: ListTileControlAffinity.leading,
-      ),
-    );
-  }
-}
-
-class _PrayerItem {
   final String key;
   final String start;
   final String end;
-  bool done = false;
-
-  _PrayerItem(this.key, this.start, this.end);
+  bool done;
+  bool alarmOn;
 }
+
+class TaskItem {
+  TaskItem({required this.title, this.done = false});
+
+  final String title;
+  bool done;
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  Locale _locale = const Locale('ar');
+  int _tab = 0;
+
+  final List<PrayerItem> _prayers = [
+    PrayerItem(key: 'fajr', start: '05:00', end: '05:20'),
+    PrayerItem(key: 'dhuhr', start: '12:30', end: '12:50'),
+    PrayerItem(key: 'asr', start: '15:45', end: '16:05'),
+    PrayerItem(key: 'maghrib', start: '18:15', end: '18:35'),
+    PrayerItem(key: 'isha', start: '19:45', end: '20:05'),
+  ];
+
+  final List<TaskItem> _tasks = [];
+
+  String _t(String key) => AppStrings.get(_locale, key);
+
+  int get _donePrayers => _prayers.where((p) => p.done).length;
+
+  void _toggleLanguage() {
+    setState(() {
+      _locale = _locale.languageCode == 'ar'
+          ? const Locale('en')
+          : const Locale('ar');
+    });
+    widget.onLocaleChanged(_locale);
+  }
+
+  Future<void> _addTask() async {
+    final controller = TextEditingController();
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: AppColors.card,
+          title: Text(_t('add_task')),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(_t('cancel')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: Text(_t('save')),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (result != null && result.trim().isNotEmpty) {
+      setState(() => _tasks.add(TaskItem(title: result.trim())));
+    }
+  }
+
+  Widget _prayersTab() {
+    final progress = _donePrayers / _prayers.length;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 96),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _t('prayers'),
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    '$_donePrayers / ${_prayers.length}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      color: AppColors.green,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                  backgroundColor: AppColors.border,
+                  color: AppColors.green,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+        for (final prayer in _prayers)
+          Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              leading: Checkbox(
+                value: prayer.done,
+                onChanged: (value) {
+                  setState(() => prayer.done = value ?? false);
+                },
+              ),
+              title: Text(
+                _t(prayer.key),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                '${prayer.start} - ${prayer.end}',
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+              trailing: IconButton(
+                icon: Icon(
+                  prayer.alarmOn
+                      ? Icons.notifications_active
+                      : Icons.notifications_off,
+                  color: prayer.alarmOn
+                      ? AppColors.green
+                      : AppColors.textSecondary,
+                ),
+                onPressed: () {
+                  setState(() => prayer.alarmOn = !prayer.alarmOn);
