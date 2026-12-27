@@ -1,55 +1,49 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'app_theme.dart';
-import 'home_screen.dart';
-import 'app_settings.dart';
+import 'core/app_strings.dart';
+import 'core/app_theme.dart';
+import 'screens/home_screen.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
-
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.black,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
-
-  await AppSettings.instance.load();
-
   runApp(const SabeeliApp());
 }
 
-class SabeeliApp extends StatelessWidget {
+class SabeeliApp extends StatefulWidget {
   const SabeeliApp({super.key});
 
   @override
+  State<SabeeliApp> createState() => _SabeeliAppState();
+}
+
+class _SabeeliAppState extends State<SabeeliApp> {
+  Locale _locale = const Locale('ar');
+
+  void _setLocale(Locale locale) {
+    setState(() => _locale = locale);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppSettings.instance,
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'سبيلي',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.dark(),
-          locale: AppSettings.instance.locale,
-          supportedLocales: const [
-            Locale('ar'),
-            Locale('en'),
-          ],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: const HomeScreen(),
+    return MaterialApp(
+      title: 'سبيلي',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark(),
+      locale: _locale,
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        DefaultMaterialLocalizations.delegate,
+        DefaultWidgetsLocalizations.delegate,
+      ],
+      builder: (context, child) {
+        return Directionality(
+          textDirection: AppStrings.isArabic(_locale)
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
         );
       },
+      home: HomeScreen(onLocaleChanged: _setLocale),
     );
   }
 }
