@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../core/app_strings.dart';
 import '../core/app_theme.dart';
+import '../services/alarm_service.dart';
+import '../services/focus_service.dart';
+import '../services/prayer_service.dart';
+import '../services/tasbih_service.dart';
+import 'adhkar_screen.dart';
+import 'notes_screen.dart';
+import 'settings_screen.dart';
+import 'study_screen.dart';
+import 'tasbih_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onLocaleChanged});
@@ -12,94 +21,66 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class PrayerItem {
-  PrayerItem({
-    required this.key,
-    required this.start,
-    required this.end,
-  });
-
-  final String key;
-  final String start;
-  final String end;
-  bool done = false;
-  bool alarmOn = true;
-}
-
-class TaskItem {
-  TaskItem(this.title);
-
-  final String title;
-  bool done = false;
-}
-
 class _HomeScreenState extends State<HomeScreen> {
   Locale _locale = const Locale('ar');
   int _tab = 0;
 
-  final List<PrayerItem> _prayers = [
-    PrayerItem(key: 'fajr', start: '05:00', end: '05:20'),
-    PrayerItem(key: 'dhuhr', start: '12:30', end: '12:50'),
-    PrayerItem(key: 'asr', start: '15:45', end: '16:05'),
-    PrayerItem(key: 'maghrib', start: '18:15', end: '18:35'),
-    PrayerItem(key: 'isha', start: '19:45', end: '20:05'),
-  ];
+  final Set<String> _donePrayers = {};
+  final Set<String> _mutedPrayers = {};
 
-  final List<TaskItem> _tasks = [];
+  bool get _isArabic => _locale.languageCode == 'ar';
 
   String _t(String key) => AppStrings.get(_locale, key);
 
-  int get _donePrayers => _prayers.where((p) => p.done).length;
+  @override
+  void initState() {
+    super.initState();
+    _startup();
+  }
+
+  Future<void> _startup() async {
+    await AlarmService.instance.init();
+    await AlarmService.instance.requestPermissions();
+    await TasbihService.instance.load();
+    await FocusService.instance.load();
+    await _scheduleToday();
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> _scheduleToday() async {
+    final List<PrayerTimeEntry> times =
+        PrayerService.instance.timesFor(DateTime.now());
+
+    for (int i = 0; i < times.length; i++) {
+      final PrayerTimeEntry entry = times[i];
+      if (_mutedPrayers.contains(entry.key)) {
+        await AlarmService.instance.cancel(100 + i);
+        continue;
+      }
+      await AlarmService.instance.schedule(
+        id: 100 + i,
+        title: _t(entry.key),
+        body: _isArabic ? 'حان وقت الصلاة' : 'It is prayer time',
+        when: entry.time.toLocal(),
+      );
+    }
+  }
 
   void _toggleLanguage() {
     setState(() {
-      _locale = _locale.languageCode == 'ar'
-          ? const Locale('en')
-          : const Locale('ar');
+      _locale = _isArabic ? const Locale('en') : const Locale('ar');
     });
     widget.onLocaleChanged(_locale);
   }
 
-  Future<void> _addTask() async {
-    final controller = TextEditingController();
-
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppColors.card,
-          title: Text(_t('add_task')),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(_t('cancel')),
-            ),
-            TextButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text),
-              child: Text(_t('save')),
-            ),
-          ],
-        );
-      },
-    );
-
-    controller.dispose();
-
-    if (result != null && result.trim().isNotEmpty) {
-      setState(() => _tasks.add(TaskItem(result.trim())));
-    }
-  }
-
   Widget _prayersTab() {
-    final double progress = _donePrayers / _prayers.length;
+    final List<PrayerTimeEntry> times =
+        PrayerService.instance.timesFor(DateTime.now());
+    final double progress = _donePrayers.length / times.length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 96),
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 24),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -114,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               Text(
-                '$_donePrayers / ${_prayers.length}',
+                '${_donePrayers.length} / ${times.length}',
                 style: const TextStyle(
                   fontSize: 18,
                   color: AppColors.green,
@@ -135,26 +116,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        for (final prayer in _prayers) _prayerCard(prayer),
-        if (_tasks.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              _t('study'),
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          for (final task in _tasks) _taskCard(task),
-        ],
+        for (final PrayerTimeEntry entry in times) _prayerCard(entry),
       ],
     );
   }
 
-  Widget _prayerCard(PrayerItem prayer) {
+  Widget _prayerCard(PrayerTimeEntry entry) {
+    final bool done = _donePrayers.contains(entry.key);
+    final bool muted = _mutedPrayers.contains(entry.key);
+
     return Card(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -162,58 +132,43 @@ class _HomeScreenState extends State<HomeScreen> {
           vertical: 6,
         ),
         leading: Checkbox(
-          value: prayer.done,
+          value: done,
           onChanged: (value) {
-            setState(() => prayer.done = value ?? false);
+            setState(() {
+              if (value ?? false) {
+                _donePrayers.add(entry.key);
+              } else {
+                _donePrayers.remove(entry.key);
+              }
+            });
           },
         ),
         title: Text(
-          _t(prayer.key),
+          _t(entry.key),
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w600,
           ),
         ),
         subtitle: Text(
-          '${prayer.start} - ${prayer.end}',
+          PrayerService.instance.format(entry.time),
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         trailing: IconButton(
           icon: Icon(
-            prayer.alarmOn
-                ? Icons.notifications_active
-                : Icons.notifications_off,
-            color:
-                prayer.alarmOn ? AppColors.green : AppColors.textSecondary,
+            muted ? Icons.notifications_off : Icons.notifications_active,
+            color: muted ? AppColors.textSecondary : AppColors.green,
           ),
-          onPressed: () {
-            setState(() => prayer.alarmOn = !prayer.alarmOn);
+          onPressed: () async {
+            setState(() {
+              if (muted) {
+                _mutedPrayers.remove(entry.key);
+              } else {
+                _mutedPrayers.add(entry.key);
+              }
+            });
+            await _scheduleToday();
           },
-        ),
-      ),
-    );
-  }
-
-  Widget _taskCard(TaskItem task) {
-    return Card(
-      child: CheckboxListTile(
-        value: task.done,
-        onChanged: (value) {
-          setState(() => task.done = value ?? false);
-        },
-        title: Text(task.title),
-        controlAffinity: ListTileControlAffinity.leading,
-      ),
-    );
-  }
-
-  Widget _placeholderTab(String key) {
-    return Center(
-      child: Text(
-        _t(key),
-        style: const TextStyle(
-          fontSize: 20,
-          color: AppColors.textSecondary,
         ),
       ),
     );
@@ -224,13 +179,15 @@ class _HomeScreenState extends State<HomeScreen> {
       case 0:
         return _prayersTab();
       case 1:
-        return _placeholderTab('adhkar');
+        return AdhkarScreen(isArabic: _isArabic);
       case 2:
-        return _placeholderTab('study');
+        return TasbihScreen(isArabic: _isArabic);
       case 3:
-        return _placeholderTab('notes');
+        return StudyScreen(isArabic: _isArabic);
+      case 4:
+        return NotesScreen(isArabic: _isArabic);
       default:
-        return _placeholderTab('settings');
+        return SettingsScreen(isArabic: _isArabic);
     }
   }
 
@@ -248,13 +205,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: SafeArea(child: _body()),
-      floatingActionButton: _tab == 0
-          ? FloatingActionButton.extended(
-              onPressed: _addTask,
-              icon: const Icon(Icons.add),
-              label: Text(_t('add_task')),
-            )
-          : null,
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tab,
         onTap: (index) => setState(() => _tab = index),
@@ -266,6 +216,10 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(
             icon: const Icon(Icons.menu_book),
             label: _t('adhkar'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.fingerprint),
+            label: _t('tasbih'),
           ),
           BottomNavigationBarItem(
             icon: const Icon(Icons.school),
