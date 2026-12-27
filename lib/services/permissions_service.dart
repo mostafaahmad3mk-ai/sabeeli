@@ -1,4 +1,4 @@
-import 'package:permission_handler/permission_handler.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
 
 class PermissionItem {
   const PermissionItem({
@@ -11,7 +11,7 @@ class PermissionItem {
   final String id;
   final String nameAr;
   final String nameEn;
-  final Permission permission;
+  final ph.Permission permission;
 }
 
 class PermissionsService {
@@ -20,71 +20,71 @@ class PermissionsService {
   static final PermissionsService instance = PermissionsService._();
 
   static final List<PermissionItem> items = [
-    const PermissionItem(
+    PermissionItem(
       id: 'notification',
       nameAr: 'الإشعارات',
       nameEn: 'Notifications',
-      permission: Permission.notification,
+      permission: ph.Permission.notification,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'exact_alarm',
       nameAr: 'المنبهات الدقيقة',
       nameEn: 'Exact alarms',
-      permission: Permission.scheduleExactAlarm,
+      permission: ph.Permission.scheduleExactAlarm,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'battery',
       nameAr: 'تجاهل تحسين البطارية',
       nameEn: 'Ignore battery optimization',
-      permission: Permission.ignoreBatteryOptimizations,
+      permission: ph.Permission.ignoreBatteryOptimizations,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'overlay',
       nameAr: 'الظهور فوق التطبيقات',
       nameEn: 'Display over other apps',
-      permission: Permission.systemAlertWindow,
+      permission: ph.Permission.systemAlertWindow,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'storage',
       nameAr: 'التخزين',
       nameEn: 'Storage',
-      permission: Permission.storage,
+      permission: ph.Permission.storage,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'audio',
       nameAr: 'ملفات الصوت',
       nameEn: 'Audio files',
-      permission: Permission.audio,
+      permission: ph.Permission.audio,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'location',
       nameAr: 'الموقع',
       nameEn: 'Location',
-      permission: Permission.location,
+      permission: ph.Permission.location,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'camera',
       nameAr: 'الكاميرا',
       nameEn: 'Camera',
-      permission: Permission.camera,
+      permission: ph.Permission.camera,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'microphone',
       nameAr: 'المايك',
       nameEn: 'Microphone',
-      permission: Permission.microphone,
+      permission: ph.Permission.microphone,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'phone',
       nameAr: 'الهاتف',
       nameEn: 'Phone',
-      permission: Permission.phone,
+      permission: ph.Permission.phone,
     ),
-    const PermissionItem(
+    PermissionItem(
       id: 'contacts',
       nameAr: 'جهات الاتصال',
       nameEn: 'Contacts',
-      permission: Permission.contacts,
+      permission: ph.Permission.contacts,
     ),
   ];
 
@@ -93,11 +93,11 @@ class PermissionsService {
   }
 
   Future<bool> request(PermissionItem item) async {
-    final PermissionStatus status = await item.permission.request();
+    final ph.PermissionStatus status = await item.permission.request();
     return status.isGranted;
   }
 
-  Future<void> openAppSettings() async {
-    await openAppSettings();
+  Future<void> openSystemSettings() async {
+    await ph.openAppSettings();
   }
 }
