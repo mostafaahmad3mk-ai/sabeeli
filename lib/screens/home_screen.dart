@@ -17,22 +17,20 @@ class PrayerItem {
     required this.key,
     required this.start,
     required this.end,
-    this.done = false,
-    this.alarmOn = true,
   });
 
   final String key;
   final String start;
   final String end;
-  bool done;
-  bool alarmOn;
+  bool done = false;
+  bool alarmOn = true;
 }
 
 class TaskItem {
-  TaskItem({required this.title, this.done = false});
+  TaskItem(this.title);
 
   final String title;
-  bool done;
+  bool done = false;
 }
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -67,23 +65,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final result = await showDialog<String>(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: AppColors.card,
           title: Text(_t('add_task')),
           content: TextField(
             controller: controller,
             autofocus: true,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (value) => Navigator.of(context).pop(value),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(_t('cancel')),
             ),
             TextButton(
-              onPressed: () => Navigator.of(context).pop(controller.text),
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text),
               child: Text(_t('save')),
             ),
           ],
@@ -94,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
     controller.dispose();
 
     if (result != null && result.trim().isNotEmpty) {
-      setState(() => _tasks.add(TaskItem(title: result.trim())));
+      setState(() => _tasks.add(TaskItem(result.trim())));
     }
   }
 
@@ -106,49 +103,41 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _t('prayers'),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    '$_donePrayers / ${_prayers.length}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      color: AppColors.green,
-                    ),
-                  ),
-                ],
+              Text(
+                _t('prayers'),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 8,
-                  backgroundColor: AppColors.border,
+              Text(
+                '$_donePrayers / ${_prayers.length}',
+                style: const TextStyle(
+                  fontSize: 18,
                   color: AppColors.green,
                 ),
               ),
-              const SizedBox(height: 8),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: AppColors.border,
+              color: AppColors.green,
+            ),
           ),
         ),
         for (final prayer in _prayers)
           Card(
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 6,
-              ),
               leading: Checkbox(
                 value: prayer.done,
                 onChanged: (value) {
@@ -177,3 +166,99 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 onPressed: () {
                   setState(() => prayer.alarmOn = !prayer.alarmOn);
+                },
+              ),
+            ),
+          ),
+        for (final task in _tasks)
+          Card(
+            child: CheckboxListTile(
+              value: task.done,
+              onChanged: (value) {
+                setState(() => task.done = value ?? false);
+              },
+              title: Text(task.title),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _emptyTab(String key) {
+    return Center(
+      child: Text(
+        _t(key),
+        style: const TextStyle(
+          fontSize: 20,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    switch (_tab) {
+      case 0:
+        return _prayersTab();
+      case 1:
+        return _emptyTab('adhkar');
+      case 2:
+        return _emptyTab('study');
+      case 3:
+        return _emptyTab('notes');
+      default:
+        return _emptyTab('settings');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_t('app_name')),
+        actions: [
+          IconButton(
+            tooltip: _t('language'),
+            icon: const Icon(Icons.translate),
+            onPressed: _toggleLanguage,
+          ),
+        ],
+      ),
+      body: SafeArea(child: _body()),
+      floatingActionButton: _tab == 0
+          ? FloatingActionButton.extended(
+              onPressed: _addTask,
+              icon: const Icon(Icons.add),
+              label: Text(_t('add_task')),
+            )
+          : null,
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _tab,
+        onTap: (index) => setState(() => _tab = index),
+        items: [
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.mosque),
+            label: _t('prayers'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.menu_book),
+            label: _t('adhkar'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.school),
+            label: _t('study'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.edit_note),
+            label: _t('notes'),
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.settings),
+            label: _t('settings'),
+          ),
+        ],
+      ),
+    );
+  }
+}
