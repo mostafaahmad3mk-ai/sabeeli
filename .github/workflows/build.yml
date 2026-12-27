@@ -37,6 +37,7 @@ jobs:
           if [ ! -d android ]; then
             flutter create --org com.sabeeli --project-name sabeeli --platforms android .
           fi
+          rm -rf test
 
       - name: Get packages
         run: flutter pub get
