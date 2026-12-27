@@ -12,6 +12,11 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: any
+  shared_preferences: any
+  flutter_local_notifications: any
+  timezone: any
+  flutter_timezone: any
+  permission_handler: any
 
 dev_dependencies:
   flutter_lints: any
