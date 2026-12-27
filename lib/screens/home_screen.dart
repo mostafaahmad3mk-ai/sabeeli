@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _prayersTab() {
-    final progress = _donePrayers / _prayers.length;
+    final double progress = _donePrayers / _prayers.length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 96),
@@ -135,57 +135,79 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        for (final prayer in _prayers)
-          Card(
-            child: ListTile(
-              leading: Checkbox(
-                value: prayer.done,
-                onChanged: (value) {
-                  setState(() => prayer.done = value ?? false);
-                },
-              ),
-              title: Text(
-                _t(prayer.key),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                '${prayer.start} - ${prayer.end}',
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-              trailing: IconButton(
-                icon: Icon(
-                  prayer.alarmOn
-                      ? Icons.notifications_active
-                      : Icons.notifications_off,
-                  color: prayer.alarmOn
-                      ? AppColors.green
-                      : AppColors.textSecondary,
-                ),
-                onPressed: () {
-                  setState(() => prayer.alarmOn = !prayer.alarmOn);
-                },
+        for (final prayer in _prayers) _prayerCard(prayer),
+        if (_tasks.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              _t('study'),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),
-        for (final task in _tasks)
-          Card(
-            child: CheckboxListTile(
-              value: task.done,
-              onChanged: (value) {
-                setState(() => task.done = value ?? false);
-              },
-              title: Text(task.title),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-          ),
+          for (final task in _tasks) _taskCard(task),
+        ],
       ],
     );
   }
 
-  Widget _emptyTab(String key) {
+  Widget _prayerCard(PrayerItem prayer) {
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 6,
+        ),
+        leading: Checkbox(
+          value: prayer.done,
+          onChanged: (value) {
+            setState(() => prayer.done = value ?? false);
+          },
+        ),
+        title: Text(
+          _t(prayer.key),
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          '${prayer.start} - ${prayer.end}',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        trailing: IconButton(
+          icon: Icon(
+            prayer.alarmOn
+                ? Icons.notifications_active
+                : Icons.notifications_off,
+            color:
+                prayer.alarmOn ? AppColors.green : AppColors.textSecondary,
+          ),
+          onPressed: () {
+            setState(() => prayer.alarmOn = !prayer.alarmOn);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _taskCard(TaskItem task) {
+    return Card(
+      child: CheckboxListTile(
+        value: task.done,
+        onChanged: (value) {
+          setState(() => task.done = value ?? false);
+        },
+        title: Text(task.title),
+        controlAffinity: ListTileControlAffinity.leading,
+      ),
+    );
+  }
+
+  Widget _placeholderTab(String key) {
     return Center(
       child: Text(
         _t(key),
@@ -202,13 +224,13 @@ class _HomeScreenState extends State<HomeScreen> {
       case 0:
         return _prayersTab();
       case 1:
-        return _emptyTab('adhkar');
+        return _placeholderTab('adhkar');
       case 2:
-        return _emptyTab('study');
+        return _placeholderTab('study');
       case 3:
-        return _emptyTab('notes');
+        return _placeholderTab('notes');
       default:
-        return _emptyTab('settings');
+        return _placeholderTab('settings');
     }
   }
 
