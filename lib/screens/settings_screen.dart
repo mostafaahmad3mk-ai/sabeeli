@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
 import '../services/focus_service.dart';
+import '../services/kiosk_service.dart';
 import '../services/permissions_service.dart';
 import '../services/prayer_service.dart';
 import '../services/vault_service.dart';
@@ -46,18 +47,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<String?> _askText(String title, {bool secret = false}) async {
-    final TextEditingController controller = TextEditingController();
+    String value = '';
 
-    final String? result = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: AppColors.card,
           title: Text(title),
           content: TextField(
-            controller: controller,
             obscureText: secret,
             autofocus: true,
+            onChanged: (text) => value = text,
           ),
           actions: [
             TextButton(
@@ -65,17 +66,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(_t('إلغاء', 'Cancel')),
             ),
             TextButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text),
+              onPressed: () => Navigator.of(dialogContext).pop(value),
               child: Text(_t('حفظ', 'Save')),
             ),
           ],
         );
       },
     );
-
-    controller.dispose();
-    return result;
   }
 
   void _message(String text) {
@@ -92,6 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _focus.setPassword(pass);
     }
     await _focus.start(Duration(minutes: minutes));
+    await KioskService.instance.lock();
     if (!mounted) return;
     setState(() {});
     _message(_t('بدأ وضع التركيز', 'Focus mode started'));
@@ -104,6 +102,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (pass == null) return;
     final bool ok = await _focus.unlockWithPassword(pass);
+    if (ok) {
+      await KioskService.instance.unlock();
+    }
     if (!mounted) return;
     setState(() {});
     _message(
@@ -120,9 +121,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (!await _vault.exists()) {
       await _vault.save(password: pass, plainText: '');
-      final String key = _vault.generateRecoveryKey();
       if (!mounted) return;
-      _message('${_t('مفتاح الاسترجاع', 'Recovery key')}: $key');
+      _message(_t('تم إنشاء الخزنة', 'Vault created'));
       return;
     }
 
@@ -182,13 +182,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _focusSection() {
-    final bool active = _focus.isActive;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _section(_t('وضع التركيز', 'Focus mode')),
-        if (active)
+        if (_focus.isActive)
           ListTile(
             leading: const Icon(Icons.lock, color: AppColors.green),
             title: Text(
