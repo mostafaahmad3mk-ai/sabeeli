@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -19,14 +18,18 @@ class AlarmService {
     if (_ready) return;
 
     tz_data.initializeTimeZones();
-    final String zoneName = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(zoneName));
+    try {
+      final TimezoneInfo info = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(info.identifier));
+    } catch (_) {
+      tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
+    }
 
     const AndroidInitializationSettings android =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
     await _plugin.initialize(
-      const InitializationSettings(android: android),
+      settings: const InitializationSettings(android: android),
     );
 
     _ready = true;
@@ -62,19 +65,17 @@ class AlarmService {
     );
 
     await _plugin.zonedSchedule(
-      id,
-      title,
-      body,
-      target,
-      const NotificationDetails(android: details),
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: target,
+      notificationDetails: const NotificationDetails(android: details),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
   Future<void> cancel(int id) async {
-    await _plugin.cancel(id);
+    await _plugin.cancel(id: id);
   }
 
   Future<void> cancelAll() async {
