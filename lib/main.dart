@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'core/app_strings.dart';
 import 'core/app_theme.dart';
 import 'screens/home_screen.dart';
 
@@ -32,17 +32,10 @@ class _SabeeliAppState extends State<SabeeliApp> {
       locale: _locale,
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [
-        DefaultMaterialLocalizations.delegate,
-        DefaultWidgetsLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) {
-        return Directionality(
-          textDirection: AppStrings.isArabic(_locale)
-              ? TextDirection.rtl
-              : TextDirection.ltr,
-          child: child ?? const SizedBox.shrink(),
-        );
-      },
       home: HomeScreen(onLocaleChanged: _setLocale),
     );
   }
