@@ -21,12 +21,14 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with WidgetsBindingObserver {
+  final PrayerService _prayer = PrayerService.instance;
   Locale _locale = const Locale('ar');
   int _tab = 0;
 
-  final Set<String> _donePrayers = {};
-  final Set<String> _mutedPrayers = {};
+  Set<String> get _donePrayers => _prayer.donePrayers;
+  Set<String> get _mutedPrayers => _prayer.mutedPrayers;
 
   bool get _isArabic => _locale.languageCode == 'ar';
 
@@ -35,36 +37,44 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _startup();
   }
 
-  Future<void> _startup() async {
-    await AlarmService.instance.init();
-    await AlarmService.instance.requestPermissions();
-    await TasbihService.instance.load();
-    await FocusService.instance.load();
-    await _scheduleToday();
-    if (!mounted) return;
-    setState(() {});
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
-  Future<void> _scheduleToday() async {
-    final List<PrayerTimeEntry> times =
-        PrayerService.instance.timesFor(DateTime.now());
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    setState(_prayer.refreshDay);
+    _prayer.reschedule();
+  }
 
-    for (int i = 0; i < times.length; i++) {
-      final PrayerTimeEntry entry = times[i];
-      if (_mutedPrayers.contains(entry.key)) {
-        await AlarmService.instance.cancel(100 + i);
-        continue;
-      }
-      await AlarmService.instance.schedule(
-        id: 100 + i,
-        title: _t(entry.key),
-        body: _isArabic ? 'حان وقت الصلاة' : 'It is prayer time',
-        when: entry.time.toLocal(),
-      );
+  Future<void> _safe(Future<void> Function() task) async {
+    try {
+      await task();
+    } catch (e) {
+      debugPrint('startup: $e');
     }
+  }
+
+  Future<void> _startup() async {
+    await _safe(_prayer.load);
+    if (!mounted) return;
+    setState(() => _locale = Locale(_prayer.languageCode));
+    widget.onLocaleChanged(_locale);
+
+    await _safe(TasbihService.instance.load);
+    await _safe(FocusService.instance.load);
+    await _safe(AlarmService.instance.init);
+    await _safe(AlarmService.instance.requestPermissions);
+    await _prayer.reschedule();
+    if (!mounted) return;
+    setState(() {});
   }
 
   void _toggleLanguage() {
@@ -72,6 +82,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _locale = _isArabic ? const Locale('en') : const Locale('ar');
     });
     widget.onLocaleChanged(_locale);
+    _prayer.languageCode = _locale.languageCode;
+    _prayer.save();
+    _prayer.reschedule();
   }
 
   Widget _prayersTab() {
@@ -141,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _donePrayers.remove(entry.key);
               }
             });
+            _prayer.save();
           },
         ),
         title: Text(
@@ -167,7 +181,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 _mutedPrayers.add(entry.key);
               }
             });
-            await _scheduleToday();
+            await _prayer.save();
+            await _prayer.reschedule();
           },
         ),
       ),
