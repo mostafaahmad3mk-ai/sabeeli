@@ -54,6 +54,23 @@ jobs:
               for n in names if 'android.permission.%s"' % n not in text
           )
           text = text.replace('<application', lines + '    <application', 1)
+          base = 'com.dexterous.flutterlocalnotifications.'
+          actions = [
+              'android.intent.action.BOOT_COMPLETED',
+              'android.intent.action.MY_PACKAGE_REPLACED',
+              'android.intent.action.QUICKBOOT_POWERON',
+              'com.htc.intent.action.QUICKBOOT_POWERON',
+          ]
+          receivers = (
+              '        <receiver android:exported="false" android:name="%sScheduledNotificationReceiver" />\n' % base
+              + '        <receiver android:exported="false" android:name="%sScheduledNotificationBootReceiver">\n' % base
+              + '            <intent-filter>\n'
+              + ''.join('                <action android:name="%s"/>\n' % a for a in actions)
+              + '            </intent-filter>\n'
+              + '        </receiver>\n'
+          )
+          assert '</application>' in text
+          text = text.replace('</application>', receivers + '    </application>', 1)
           open(path, 'w', encoding='utf-8').write(text)
 
           path = 'android/app/build.gradle.kts'
