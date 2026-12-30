@@ -1,119 +1,104 @@
-import 'package:adhan/adhan.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
-class PrayerTimeEntry {
-  const PrayerTimeEntry({
-    required this.key,
-    required this.time,
-  });
+class AlarmService {
+  AlarmService._();
 
-  final String key;
-  final DateTime time;
-}
+  static final AlarmService instance = AlarmService._();
 
-class PrayerMethodOption {
-  const PrayerMethodOption({
-    required this.id,
-    required this.nameAr,
-    required this.nameEn,
-    required this.method,
-  });
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
 
-  final String id;
-  final String nameAr;
-  final String nameEn;
-  final CalculationMethod method;
-}
+  bool _ready = false;
 
-class PrayerService {
-  PrayerService._();
+  Future<void> init() async {
+    if (_ready) return;
 
-  static final PrayerService instance = PrayerService._();
+    tz_data.initializeTimeZones();
+    try {
+      final TimezoneInfo info = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(info.identifier));
+    } catch (_) {
+      tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
+    }
 
-  static const double _latitude = 30.0444;
-  static const double _longitude = 31.2357;
+    const AndroidInitializationSettings android =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
 
-  static const List<PrayerMethodOption> methods = [
-    PrayerMethodOption(
-      id: 'egyptian',
-      nameAr: 'الهيئة المصرية',
-      nameEn: 'Egyptian',
-      method: CalculationMethod.egyptian,
-    ),
-    PrayerMethodOption(
-      id: 'muslim_world_league',
-      nameAr: 'رابطة العالم الإسلامي',
-      nameEn: 'Muslim World League',
-      method: CalculationMethod.muslim_world_league,
-    ),
-    PrayerMethodOption(
-      id: 'umm_al_qura',
-      nameAr: 'أم القرى',
-      nameEn: 'Umm al-Qura',
-      method: CalculationMethod.umm_al_qura,
-    ),
-    PrayerMethodOption(
-      id: 'karachi',
-      nameAr: 'كراتشي',
-      nameEn: 'Karachi',
-      method: CalculationMethod.karachi,
-    ),
-    PrayerMethodOption(
-      id: 'north_america',
-      nameAr: 'أمريكا الشمالية',
-      nameEn: 'North America',
-      method: CalculationMethod.north_america,
-    ),
-    PrayerMethodOption(
-      id: 'dubai',
-      nameAr: 'دبي',
-      nameEn: 'Dubai',
-      method: CalculationMethod.dubai,
-    ),
-    PrayerMethodOption(
-      id: 'kuwait',
-      nameAr: 'الكويت',
-      nameEn: 'Kuwait',
-      method: CalculationMethod.kuwait,
-    ),
-    PrayerMethodOption(
-      id: 'qatar',
-      nameAr: 'قطر',
-      nameEn: 'Qatar',
-      method: CalculationMethod.qatar,
-    ),
-  ];
-
-  String methodId = 'egyptian';
-  bool hanafiAsr = false;
-
-  PrayerMethodOption get _current {
-    return methods.firstWhere(
-      (option) => option.id == methodId,
-      orElse: () => methods.first,
+    await _plugin.initialize(
+      settings: const InitializationSettings(android: android),
     );
+
+    _ready = true;
   }
 
-  List<PrayerTimeEntry> timesFor(DateTime day) {
-    final Coordinates coordinates = Coordinates(_latitude, _longitude);
-    final CalculationParameters params = _current.method.getParameters();
-    params.madhab = hanafiAsr ? Madhab.hanafi : Madhab.shafi;
-
-    final DateComponents date = DateComponents(day.year, day.month, day.day);
-    final PrayerTimes prayers = PrayerTimes(coordinates, date, params);
-
-    return [
-      PrayerTimeEntry(key: 'fajr', time: prayers.fajr),
-      PrayerTimeEntry(key: 'dhuhr', time: prayers.dhuhr),
-      PrayerTimeEntry(key: 'asr', time: prayers.asr),
-      PrayerTimeEntry(key: 'maghrib', time: prayers.maghrib),
-      PrayerTimeEntry(key: 'isha', time: prayers.isha),
-    ];
+  Future<void> requestPermissions() async {
+    try {
+      await Permission.notification.request();
+      await Permission.scheduleExactAlarm.request();
+    } catch (_) {
+      // رفض الإذن مايوقفش باقي التطبيق
+    }
   }
 
-  String format(DateTime time) {
-    final DateTime local = time.toLocal();
-    final String hour = local.hour.toString().padLeft(2, '0');
-    final String minute = local.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
+  Future<void> schedule({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime when,
+  }) async {
+    await init();
+
+    final tz.TZDateTime target = tz.TZDateTime.from(when, tz.local);
+
+    if (target.isBefore(tz.TZDateTime.now(tz.local))) return;
+
+    const AndroidNotificationDetails details = AndroidNotificationDetails(
+      'sabeeli_alarms',
+      'Sabeeli alarms',
+      channelDescription: 'Prayer, study and task alarms',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+      fullScreenIntent: true,
+      category: AndroidNotificationCategory.alarm,
+    );
+
+    Future<void> send(AndroidScheduleMode mode) => _plugin.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: target,
+          notificationDetails: const NotificationDetails(android: details),
+          androidScheduleMode: mode,
+        );
+
+    try {
+      await send(AndroidScheduleMode.exactAllowWhileIdle);
+    } catch (_) {
+      // لو المنبه الدقيق مرفوض، نجدول تنبيه تقريبي
+      await send(AndroidScheduleMode.inexactAllowWhileIdle);
+    }
+  }
+
+  /// يلغي التنبيهات اللي لسه ماظهرتش بس
+  Future<void> cancelPending(bool Function(int id) test) async {
+    await init();
+    final pending = await _plugin.pendingNotificationRequests();
+    for (final request in pending) {
+      if (test(request.id)) await _plugin.cancel(id: request.id);
+    }
+  }
+
+  Future<void> cancel(int id) async {
+    await _plugin.cancel(id: id);
+  }
+
+  Future<void> cancelAll() async {
+    await _plugin.cancelAll();
   }
 }
