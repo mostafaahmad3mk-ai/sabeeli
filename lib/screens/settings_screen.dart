@@ -149,6 +149,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _applyPrayerSettings() async {
+    await _prayer.save();
+    await _prayer.reschedule();
+  }
+
   Widget _prayerSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,13 +174,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (value) {
               if (value == null) return;
               setState(() => _prayer.methodId = value);
+              _applyPrayerSettings();
             },
           ),
         ),
         SwitchListTile(
           title: Text(_t('العصر بالمذهب الحنفي', 'Hanafi Asr')),
           value: _prayer.hanafiAsr,
-          onChanged: (value) => setState(() => _prayer.hanafiAsr = value),
+          onChanged: (value) {
+            setState(() => _prayer.hanafiAsr = value);
+            _applyPrayerSettings();
+          },
         ),
       ],
     );
