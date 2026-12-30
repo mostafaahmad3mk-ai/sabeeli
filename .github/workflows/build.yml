@@ -17,29 +17,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # 1) تنزيل كود المشروع
       - uses: actions/checkout@v4
 
+      # 2) تجهيز جافا
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3) تجهيز أحدث Flutter مستقر
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
+      # 4) إنشاء مجلد أندرويد من غير ما نمسح ملفاتنا
       - name: Create Android project
         run: |
           flutter create --org com.sabeeli --project-name sabeeli --platforms android .
           git checkout -- .
           rm -rf test
 
+      # 5) تعديل ملفات أندرويد
       - name: Patch Android files
         run: |
           python3 - <<'PY'
-          path = 'android/app/src/main/AndroidManifest.xml'
-          text = open(path, encoding='utf-8').read()
+          import os
+          import re
+
+          def read(path):
+              with open(path, encoding='utf-8') as f:
+                  return f.read()
+
+          def write(path, text):
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(text)
+
+          # ===== أولاً: ملف الصلاحيات والتنبيهات =====
+          manifest = 'android/app/src/main/AndroidManifest.xml'
+          text = read(manifest)
+          assert '<application' in text and '</application>' in text, 'Manifest is broken'
+
           names = [
               'INTERNET', 'POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM',
               'USE_FULL_SCREEN_INTENT', 'RECEIVE_BOOT_COMPLETED',
@@ -49,48 +68,88 @@ jobs:
               'CAMERA', 'RECORD_AUDIO', 'READ_EXTERNAL_STORAGE',
               'READ_PHONE_STATE', 'READ_CONTACTS',
           ]
-          lines = ''.join(
-              '    <uses-permission android:name="android.permission.%s"/>\n' % n
-              for n in names if 'android.permission.%s"' % n not in text
-          )
+          lines = ''
+          for name in names:
+              # لو الصلاحية مش موجودة ضيفها
+              if 'android.permission.%s"' % name not in text:
+                  lines += '    <uses-permission android:name="android.permission.%s"/>\n' % name
           text = text.replace('<application', lines + '    <application', 1)
-          base = 'com.dexterous.flutterlocalnotifications.'
-          actions = [
-              'android.intent.action.BOOT_COMPLETED',
-              'android.intent.action.MY_PACKAGE_REPLACED',
-              'android.intent.action.QUICKBOOT_POWERON',
-              'com.htc.intent.action.QUICKBOOT_POWERON',
-          ]
-          receivers = (
-              '        <receiver android:exported="false" android:name="%sScheduledNotificationReceiver" />\n' % base
-              + '        <receiver android:exported="false" android:name="%sScheduledNotificationBootReceiver">\n' % base
-              + '            <intent-filter>\n'
-              + ''.join('                <action android:name="%s"/>\n' % a for a in actions)
-              + '            </intent-filter>\n'
-              + '        </receiver>\n'
-          )
-          assert '</application>' in text
-          text = text.replace('</application>', receivers + '    </application>', 1)
-          open(path, 'w', encoding='utf-8').write(text)
 
-          path = 'android/app/build.gradle.kts'
-          text = open(path, encoding='utf-8').read()
-          text = text.replace(
-              'compileOptions {',
-              'compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
-              1,
-          )
-          text += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
-          open(path, 'w', encoding='utf-8').write(text)
+          base = 'com.dexterous.flutterlocalnotifications.'
+
+          # مستقبل التنبيه المجدول
+          if base + 'ScheduledNotificationReceiver"' not in text:
+              receiver = '        <receiver android:exported="false" android:name="%sScheduledNotificationReceiver" />\n' % base
+              text = text.replace('</application>', receiver + '    </application>', 1)
+
+          # مستقبل إعادة الجدولة بعد إعادة تشغيل التليفون
+          if base + 'ScheduledNotificationBootReceiver"' not in text:
+              actions = [
+                  'android.intent.action.BOOT_COMPLETED',
+                  'android.intent.action.MY_PACKAGE_REPLACED',
+                  'android.intent.action.QUICKBOOT_POWERON',
+                  'com.htc.intent.action.QUICKBOOT_POWERON',
+              ]
+              boot = '        <receiver android:exported="false" android:name="%sScheduledNotificationBootReceiver">\n' % base
+              boot += '            <intent-filter>\n'
+              for action in actions:
+                  boot += '                <action android:name="%s"/>\n' % action
+              boot += '            </intent-filter>\n'
+              boot += '        </receiver>\n'
+              text = text.replace('</application>', boot + '    </application>', 1)
+
+          write(manifest, text)
+
+          # ===== ثانياً: إعدادات البناء (kts أو القديم) =====
+          gradle = 'android/app/build.gradle.kts'
+          is_kts = os.path.exists(gradle)
+          if not is_kts:
+              gradle = 'android/app/build.gradle'
+          text = read(gradle)
+
+          # SDK 37 في مكانه الأصلي
+          text = re.sub(r'compileSdk(Version)?(\s*=\s*|\s+)(flutter\.compileSdkVersion|\d+)',
+                        'compileSdk = 37', text)
+
+          # دعم مكتبة التنبيهات على أندرويد القديم
+          flag = 'isCoreLibraryDesugaringEnabled' if is_kts else 'coreLibraryDesugaringEnabled'
+          if flag not in text:
+              if 'compileOptions {' in text:
+                  text = text.replace('compileOptions {', 'compileOptions {\n        %s = true' % flag, 1)
+              else:
+                  text += '\nandroid {\n    compileOptions {\n        %s = true\n    }\n}\n' % flag
+
+          if 'desugar_jdk_libs' not in text:
+              text += '\ndependencies {\n    add("coreLibraryDesugaring", "com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+
+          # SDK 37 مرة تانية في الآخر كضمان
+          text += '\nandroid {\n    compileSdk = 37\n}\n'
+          write(gradle, text)
+
+          print(text)
           PY
 
-      - run: flutter pub get
+      # 6) البناء بأحدث النسخ، ولو فشل يجرب نسخ أقدم
+      - name: Build APK
+        run: |
+          try_build() {
+            flutter pub get &&
+            flutter pub deps --style=compact &&
+            flutter analyze --no-fatal-infos --no-fatal-warnings &&
+            flutter build apk --release --build-number=${{ github.run_number }}
+          }
 
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+          if try_build; then
+            echo "Built with the latest versions"
+          else
+            echo "::warning::Latest versions failed, trying older versions"
+            flutter pub add 'flutter_local_notifications:^21.0.0' 'permission_handler:^12.0.0'
+            try_build
+          fi
 
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
-
+      # 7) نشر التطبيق في Releases
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
+          fail_on_unmatched_files: true
