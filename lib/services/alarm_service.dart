@@ -36,8 +36,12 @@ class AlarmService {
   }
 
   Future<void> requestPermissions() async {
-    await Permission.notification.request();
-    await Permission.scheduleExactAlarm.request();
+    try {
+      await Permission.notification.request();
+      await Permission.scheduleExactAlarm.request();
+    } catch (_) {
+      // رفض الإذن مايوقفش باقي التطبيق
+    }
   }
 
   Future<void> schedule({
@@ -64,14 +68,30 @@ class AlarmService {
       category: AndroidNotificationCategory.alarm,
     );
 
-    await _plugin.zonedSchedule(
-      id: id,
-      title: title,
-      body: body,
-      scheduledDate: target,
-      notificationDetails: const NotificationDetails(android: details),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-    );
+    Future<void> send(AndroidScheduleMode mode) => _plugin.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: target,
+          notificationDetails: const NotificationDetails(android: details),
+          androidScheduleMode: mode,
+        );
+
+    try {
+      await send(AndroidScheduleMode.exactAllowWhileIdle);
+    } catch (_) {
+      // لو المنبه الدقيق مرفوض، نجدول تنبيه تقريبي
+      await send(AndroidScheduleMode.inexactAllowWhileIdle);
+    }
+  }
+
+  /// يلغي التنبيهات اللي لسه ماظهرتش بس
+  Future<void> cancelPending(bool Function(int id) test) async {
+    await init();
+    final pending = await _plugin.pendingNotificationRequests();
+    for (final request in pending) {
+      if (test(request.id)) await _plugin.cancel(id: request.id);
+    }
   }
 
   Future<void> cancel(int id) async {
